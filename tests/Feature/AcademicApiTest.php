@@ -129,7 +129,7 @@ class AcademicApiTest extends TestCase
         ];
         $this->postJson('/api/v1/guardians', array_merge($guardian, ['dni' => null, 'user_id' => null]))
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['dni', 'user_id']);
+            ->assertJsonValidationErrors(['dni']);
         $guardianId = $this->postJson('/api/v1/guardians', $guardian)->assertCreated()->json('data.id');
         $this->getJson('/api/v1/guardians?q=44556677')->assertOk()->assertJsonPath('data.0.id', $guardianId);
 
@@ -149,6 +149,38 @@ class AcademicApiTest extends TestCase
         $this->assertDatabaseMissing('guardians', ['id' => $guardianId]);
     }
 
+    public function test_guardian_email_creates_login_account_and_stays_synchronized(): void
+    {
+        $this->actingAs($this->admin());
+        $data = ['name' => 'Elena Vargas', 'dni' => '44556688', 'phone' => '987654321', 'email' => 'elena@example.test', 'password' => 'Elena2026!'];
+        $this->postJson('/api/v1/guardians', array_diff_key($data, ['password' => true]))->assertUnprocessable()->assertJsonValidationErrors('password');
+        $id = $this->postJson('/api/v1/guardians', $data)->assertCreated()->assertJsonPath('data.status', 'Activo')->json('data.id');
+        $account = User::where('email', $data['email'])->firstOrFail();
+        $this->assertDatabaseHas('guardians', ['id' => $id, 'user_id' => $account->id, 'status' => 'Activo']);
+        $this->assertTrue(\Illuminate\Support\Facades\Hash::check($data['password'], $account->password));
+        $edited = array_diff_key($data, ['password' => true]);
+        $this->putJson('/api/v1/guardians/'.$id, [...$edited, 'name' => 'Elena Vargas Pérez', 'email' => 'elena.nuevo@example.test', 'status' => 'Activo'])->assertOk();
+        $this->assertDatabaseHas('guardians', ['id' => $id, 'user_id' => $account->id]);
+        $this->assertDatabaseHas('users', ['id' => $account->id, 'email' => 'elena.nuevo@example.test', 'name' => 'Elena Vargas Pérez']);
+        $this->assertTrue(\Illuminate\Support\Facades\Hash::check($data['password'], $account->fresh()->password));
+        $this->postJson('/api/v1/guardians', [...$data, 'dni' => '44556689', 'email' => 'admin@colegio.edu.pe'])->assertUnprocessable()->assertJsonValidationErrors('email');
+        $this->assertDatabaseMissing('guardians', ['dni' => '44556689']);
+        $this->postJson('/api/v1/logout')->assertOk();
+        $this->postJson('/api/v1/login', ['email' => 'elena.nuevo@example.test', 'password' => $data['password']])->assertOk()->assertJsonPath('user.role', 'padre');
+    }
+
+    public function test_people_default_to_active_without_a_status_field(): void
+    {
+        $this->actingAs($this->admin());
+        $student = array_diff_key($this->studentData(), ['status' => true]);
+        $studentId = $this->postJson('/api/v1/students', $student)->assertCreated()->assertJsonPath('data.status', 'Activo')->json('data.id');
+        $this->postJson('/api/v1/teachers', ['name' => 'Docente nueva', 'dni' => '55112233', 'email' => 'docente.activa@example.test'])->assertCreated()->assertJsonPath('data.status', 'Activo');
+        $this->postJson('/api/v1/management/administrative-staff', ['name' => 'Personal nuevo', 'dni' => '55112234', 'email' => 'personal.activo@example.test', 'position' => 'Secretaría'])->assertCreated()->assertJsonPath('data.status', 'Activo');
+        $this->postJson('/api/v1/guardians', ['name' => 'Apoderado nuevo', 'dni' => '55112235', 'email' => 'familia.activa@example.test', 'phone' => '987654321', 'password' => 'Familia2026!'])->assertCreated()->assertJsonPath('data.status', 'Activo');
+        $this->postJson('/api/v1/users', ['name' => 'Usuario nuevo', 'email' => 'usuario.activo@example.test', 'role' => 'docente', 'password' => 'Usuario2026!'])->assertCreated()->assertJsonPath('data.active', true);
+        $this->putJson('/api/v1/students/'.$studentId, [...$student, 'status' => 'Inactivo'])->assertOk()->assertJsonPath('data.status', 'Inactivo');
+    }
+
     public function test_students_can_be_filtered_by_grade_and_section(): void
     {
         $this->actingAs($this->admin());
@@ -165,6 +197,33 @@ class AcademicApiTest extends TestCase
         $this->getJson('/api/v1/students?year='.$room->year.'&grade='.$room->grade.'&classroom_id='.$room->id)
             ->assertOk()
             ->assertJsonPath('total', $expectedSection);
+    }
+
+    public function test_student_list_includes_girls_without_enrollment_in_the_selected_year(): void
+    {
+        $familia = User::where('role', 'padre')->firstOrFail();
+        $alumna = Student::factory()->create([
+            'name' => 'Alumna Sin Matrícula',
+            'dni' => '88990011',
+            'guardian_user_id' => $familia->id,
+        ]);
+
+        $this->actingAs($this->admin())
+            ->getJson('/api/v1/students?year=2026&per_page=100')
+            ->assertOk()
+            ->assertJsonPath('total', Student::count());
+        $this->getJson('/api/v1/students?year=2026&q=88990011')
+            ->assertOk()
+            ->assertJsonPath('total', 1)
+            ->assertJsonPath('data.0.id', $alumna->id)
+            ->assertJsonCount(0, 'data.0.enrollments');
+        $this->getJson('/api/v1/students?year=2026&grade=1&q=88990011')
+            ->assertOk()
+            ->assertJsonPath('total', 0);
+        $this->actingAs($familia)
+            ->getJson('/api/v1/students?year=2026&q=88990011')
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $alumna->id);
     }
 
     public function test_student_with_history_cannot_be_deleted(): void
@@ -338,6 +397,43 @@ class AcademicApiTest extends TestCase
         $this->postJson('/api/v1/enrollments', ['student_id' => $student->id, 'classroom_id' => $room->id, 'year' => 2026, 'enrolled_at' => '2026-04-01', 'status' => 'Activo'])->assertCreated();
         $this->getJson('/api/v1/dashboard?year=2026&period=3')->assertOk()->assertJsonPath('data.students', $before + 1);
         $this->getJson('/api/v1/reports/export?type=students&year=2026&period=3')->assertOk()->assertDownload('reporte-students-2026.csv');
+    }
+
+    public function test_reports_include_unenrolled_students_and_apply_the_same_filters_to_csv(): void
+    {
+        $this->actingAs($this->admin());
+        $student = Student::factory()->create(['name' => 'Alumna sin matrícula', 'sex' => 'F']);
+        $base = '/api/v1/reports?type=students&year=2026&period=3';
+
+        $rows = $this->getJson($base)->assertOk()->json('data.rows');
+        $unEnrolled = collect($rows)->first(fn ($row) => $row[0] === $student->name);
+        $this->assertSame('Sin matrícula', $unEnrolled[5]);
+
+        $room = Classroom::where('year', 2026)->where('grade', 5)->where('section', 'A')->firstOrFail();
+        $filtered = $this->getJson($base.'&grade=5&classroom_id='.$room->id)->assertOk()->json('data.rows');
+        $this->assertNotEmpty($filtered);
+        $this->assertNotContains($student->name, array_column($filtered, 0));
+        $this->getJson($base.'&grade=4&classroom_id='.$room->id)->assertUnprocessable()->assertJsonValidationErrors('classroom_id');
+
+        $search = '&q='.urlencode($student->name);
+        $this->getJson($base.$search)->assertOk()->assertJsonCount(1, 'data.rows');
+        $csv = $this->get('/api/v1/reports/export?type=students&year=2026&period=3'.$search)->assertOk()->streamedContent();
+        $this->assertStringContainsString($student->name, $csv);
+        $this->assertStringNotContainsString('Valentina Ríos', $csv);
+    }
+
+    public function test_attendance_report_is_limited_to_the_selected_period(): void
+    {
+        $this->actingAs($this->admin());
+        $enrollment = Enrollment::where('year', 2026)->where('status', 'Activo')->firstOrFail();
+        Attendance::create(['enrollment_id' => $enrollment->id, 'date' => '2026-03-10', 'status' => 'P', 'recorded_by' => $this->admin()->id]);
+
+        $base = '/api/v1/reports?type=attendance&year=2026&period=';
+        $firstPeriod = $this->getJson($base.'1')->assertOk()->json('data.rows');
+        $thirdPeriod = $this->getJson($base.'3')->assertOk()->json('data.rows');
+        $this->assertContains('2026-03-10', array_column($firstPeriod, 3));
+        $this->assertNotContains('2026-03-10', array_column($thirdPeriod, 3));
+        $this->assertContains('2026-08-24', array_column($thirdPeriod, 3));
     }
 
     public function test_user_accounts_settings_and_disabled_login(): void

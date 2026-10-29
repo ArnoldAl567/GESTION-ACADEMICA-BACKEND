@@ -23,12 +23,14 @@ class PerfilApoderadoController extends Controller
     {
         $datos = $request->validate([
             'phone' => ['required', 'string', 'max:25'],
-            'email' => ['nullable', 'email', 'max:255'],
+            'email' => ['required', 'email', 'max:255'],
             'address' => ['nullable', 'string', 'max:250'],
         ]);
 
         $apoderado = DB::transaction(function () use ($request, $datos) {
             $apoderado = Guardian::where('user_id', $request->user()->id)->lockForUpdate()->firstOrFail();
+            app(\App\Servicios\CuentaApoderadoServicio::class)->sincronizar($apoderado, [...$datos, 'name' => $apoderado->name]);
+            $datos['email'] = mb_strtolower(trim($datos['email']));
             $apoderado->update($datos);
             $apoderado->students()->update(['phone' => $apoderado->phone]);
 

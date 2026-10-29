@@ -6,6 +6,13 @@ use Illuminate\Validation\Rule;
 
 class PersonalAdministrativoSolicitud extends SolicitudAcademica
 {
+    protected function prepareForValidation(): void
+    {
+        if (! $this->route('id') && ! $this->exists('status')) {
+            $this->merge(['status' => 'Activo']);
+        }
+    }
+
     public function rules(): array
     {
         $id = $this->route('id');

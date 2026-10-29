@@ -2,8 +2,24 @@
 
 namespace App\Http\Solicitudes\Academico;
 
+use App\Models\AcademicEvent;
+use App\Models\AcademicYear;
+use Illuminate\Validation\ValidationException;
+
 class EventoAcademicoSolicitud extends SolicitudAcademica
 {
+    protected function prepareForValidation(): void
+    {
+        // La edición conserva el año del evento para no trasladar su historial.
+        $yearId = $this->route('id')
+            ? AcademicEvent::findOrFail($this->route('id'))->academic_year_id
+            : AcademicYear::where('status', 'Activo')->value('id');
+        if (! $yearId) {
+            throw ValidationException::withMessages(['academic_year_id' => 'Activa un año académico antes de registrar eventos.']);
+        }
+        $this->merge(['academic_year_id' => $yearId, 'classroom_id' => null]);
+    }
+
     public function rules(): array
     {
         return [

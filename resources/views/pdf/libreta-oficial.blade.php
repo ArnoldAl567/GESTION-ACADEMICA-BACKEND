@@ -1,3 +1,5 @@
+@include('pdf.informe-primaria')
+@if(false)
 <!doctype html>
 <html lang="es">
 <head>
@@ -88,3 +90,4 @@
 <footer class="footer">{{ $institucion->report_card_footer ?? 'Documento generado por el Sistema de Gestión Académica.' }}</footer>
 </body>
 </html>
+@endif

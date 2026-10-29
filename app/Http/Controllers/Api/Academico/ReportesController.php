@@ -3,28 +3,28 @@
 namespace App\Http\Controllers\Api\Academico;
 
 use App\Http\Controllers\Controller;
-use App\Services\AcademicSummary;
+use App\Services\AcademicReports;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ReportesController extends Controller
 {
-    public function __construct(private AcademicSummary $resumen) {}
+    public function __construct(private AcademicReports $reportes) {}
 
     public function mostrar(Request $request): JsonResponse
     {
         $filtros = $this->validarFiltros($request);
 
         return response()->json([
-            'data' => $this->resumen->report($request->user(), $filtros['type'], (int) $filtros['year'], (int) $filtros['period']),
+            'data' => $this->reportes->generar($request->user(), $filtros),
         ]);
     }
 
     public function exportar(Request $request): StreamedResponse
     {
         $filtros = $this->validarFiltros($request);
-        $reporte = $this->resumen->report($request->user(), $filtros['type'], (int) $filtros['year'], (int) $filtros['period']);
+        $reporte = $this->reportes->generar($request->user(), $filtros);
 
         return response()->streamDownload(function () use ($reporte) {
             $archivo = fopen('php://output', 'w');
@@ -42,13 +42,16 @@ class ReportesController extends Controller
         }, 'reporte-'.$filtros['type'].'-'.$filtros['year'].'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
-    /** @return array{type: string, year: int, period: int} */
+    /** @return array<string, mixed> */
     private function validarFiltros(Request $request): array
     {
         return $request->validate([
             'type' => ['required', 'in:academic,attendance,students,enrollment,teachers'],
             'year' => ['required', 'integer', 'between:2020,2100'],
             'period' => ['required', 'integer', 'between:1,4'],
+            'grade' => ['nullable', 'integer', 'between:1,6'],
+            'classroom_id' => ['nullable', 'integer', 'exists:classrooms,id'],
+            'q' => ['nullable', 'string', 'max:120'],
         ]);
     }
 }

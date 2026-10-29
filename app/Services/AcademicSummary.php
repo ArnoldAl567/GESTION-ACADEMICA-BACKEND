@@ -2,9 +2,7 @@
 
 namespace App\Services;
 
-use App\Models\Attendance;
 use App\Models\AcademicPeriod;
-use App\Models\Grade;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -62,36 +60,5 @@ class AcademicSummary
             'alerts' => $alerts,
             'activity' => $enrollments->sortByDesc('updated_at')->take(6)->map(fn ($e) => ['description' => 'Matrícula: '.$e->student->name.' — '.$e->status, 'date' => $e->updated_at->toIso8601String()])->values()->all(),
         ];
-    }
-
-    public function report(User $user, string $type, int $year, int $period): array
-    {
-        abort_unless($user->active, 401);
-        $enrollments = $this->access->enrollments($user)->where('year', $year);
-        $ids = (clone $enrollments)->pluck('id');
-        $result = match ($type) {
-            'academic' => [
-                'columns' => ['Estudiante', 'Grado', 'Sección', 'Curso', 'Bimestre', 'Nota'],
-                'rows' => Grade::whereIn('enrollment_id', $ids)->where('period', $period)->whereIn('course_id', $this->access->courses($user)->pluck('id'))->with(['enrollment.student', 'enrollment.classroom', 'course'])->orderBy('enrollment_id')->get()->map(fn ($g) => [$g->enrollment->student->name, $g->enrollment->classroom->grade, $g->enrollment->classroom->section, $g->course->name, $g->period, $g->score])->all(),
-            ],
-            'attendance' => [
-                'columns' => ['Estudiante', 'Grado', 'Sección', 'Fecha', 'Estado'],
-                'rows' => Attendance::whereIn('enrollment_id', $ids)->with(['enrollment.student', 'enrollment.classroom'])->orderByDesc('date')->get()->map(fn ($a) => [$a->enrollment->student->name, $a->enrollment->classroom->grade, $a->enrollment->classroom->section, $a->date, $a->status])->all(),
-            ],
-            'students' => [
-                'columns' => ['Estudiante', 'DNI', 'Apoderado', 'Teléfono', 'Estado'],
-                'rows' => $this->access->students($user)->whereIn('id', (clone $enrollments)->select('student_id'))->orderBy('name')->get()->map(fn ($s) => [$s->name, $s->dni, $s->guardian, $s->phone, $s->status])->all(),
-            ],
-            'enrollment' => [
-                'columns' => ['Matrícula', 'Estudiante', 'Año', 'Grado', 'Sección', 'Fecha', 'Estado'],
-                'rows' => $enrollments->with(['student', 'classroom'])->orderBy('id')->get()->map(fn ($e) => [$e->id, $e->student->name, $e->year, $e->classroom->grade, $e->classroom->section, $e->enrolled_at, $e->status])->all(),
-            ],
-            'teachers' => [
-                'columns' => ['Docente', 'Correo', 'Cursos que dicta', 'Horas semanales', 'Estado'],
-                'rows' => $this->access->teachers($user)->with(['courses' => fn ($q) => $q->whereHas('classrooms', fn ($room) => $room->where('year', $year))])->get()->map(fn ($t) => [$t->name, $t->email, $t->courses->pluck('name')->join(', '), $t->courses->sum('hours'), $t->status])->all(),
-            ],
-        };
-
-        return array_merge($result, ['type' => $type, 'year' => $year, 'period' => $period, 'summary' => $this->dashboard($user, $year, $period)]);
     }
 }

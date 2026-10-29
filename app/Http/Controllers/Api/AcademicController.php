@@ -72,7 +72,11 @@ class AcademicController extends Controller
         if (! empty($filters['grade']) && $resource === 'enrollments') {
             $query->whereHas('classroom', fn (Builder $classrooms) => $classrooms->where('grade', $filters['grade']));
         }
-        if ($resource === 'students' && (! empty($filters['year']) || ! empty($filters['grade']) || ! empty($filters['classroom_id']))) {
+        // El año solo contextualiza el grado mostrado; no debe ocultar a quienes aún no tienen matrícula.
+        // La docente conserva el filtro anual para limitar la lista a su aula vigente.
+        $filtrarMatricula = ! empty($filters['grade']) || ! empty($filters['classroom_id'])
+            || ($request->user()->accessScope() === 'docente' && ! empty($filters['year']));
+        if ($resource === 'students' && $filtrarMatricula) {
             $query->whereHas('enrollments', function (Builder $enrollments) use ($filters) {
                 $enrollments
                     ->when(! empty($filters['year']), fn (Builder $items) => $items->where('year', $filters['year']))
@@ -202,7 +206,11 @@ class AcademicController extends Controller
                 if ($activarDespuesDeGuardar) {
                     $data['status'] = 'Planificado';
                 }
-                $model->fill(collect($data)->except(['classroom_ids'])->all())->save();
+                if ($resource === 'guardians') {
+                    $data['user_id'] = app(\App\Servicios\CuentaApoderadoServicio::class)->sincronizar($model, $data);
+                    $data['email'] = mb_strtolower(trim($data['email']));
+                }
+                $model->fill(collect($data)->except(['classroom_ids', 'password'])->all())->save();
                 if ($resource === 'guardians') {
                     $model->students()->update([
                         'guardian' => $model->name,

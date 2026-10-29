@@ -11,6 +11,9 @@ class AcademicRequest extends FormRequest
 {
     protected function prepareForValidation(): void
     {
+        if (in_array($this->route('resource'), ['students', 'guardians', 'teachers'], true) && ! $this->route('id') && ! $this->exists('status')) {
+            $this->merge(['status' => 'Activo']);
+        }
         if ($this->route('resource') === 'students' && ! $this->route('id') && ! $this->exists('sex')) {
             $this->merge(['sex' => 'F']);
         }
@@ -61,7 +64,8 @@ class AcademicRequest extends FormRequest
                 'phone' => ['required', 'string', 'max:25'],
                 'email' => ['required', 'email', 'max:255'],
                 'address' => ['nullable', 'string', 'max:250'],
-                'user_id' => ['required', Rule::exists('users', 'id')->where(fn ($query) => $query->whereIn('role', $guardianRoleCodes)), $unique('guardians', 'user_id')],
+                'user_id' => ['sometimes', 'nullable', Rule::exists('users', 'id')->where(fn ($query) => $query->whereIn('role', $guardianRoleCodes)), $unique('guardians', 'user_id')],
+                'password' => [Rule::requiredIf(fn () => ! $this->filled('user_id') && ! ($id && Guardian::find($id)?->user_id)), 'nullable', 'string', 'min:8', 'max:128'],
                 'status' => ['required', 'in:Activo,Inactivo'],
             ],
             'teachers' => [

@@ -70,6 +70,20 @@ class InstitutionalModulesTest extends TestCase
             ->assertUnprocessable()->assertJsonValidationErrors('academic_period_id');
     }
 
+    public function test_events_use_active_year_and_institutional_scope_automatically(): void
+    {
+        $year = AcademicYear::where('status', 'Activo')->firstOrFail();
+        $data = ['title' => 'Reunión institucional', 'type' => 'Reunión', 'starts_at' => $year->year.'-10-29T08:00', 'status' => 'Programado'];
+        $id = $this->postJson('/api/v1/management/academic-events', $data)->assertCreated()
+            ->assertJsonPath('data.academic_year_id', $year->id)->assertJsonPath('data.classroom_id', null)->json('data.id');
+        $other = AcademicYear::create(['year' => $year->year + 1, 'starts_on' => ($year->year + 1).'-03-01', 'ends_on' => ($year->year + 1).'-12-20', 'status' => 'Planificado']);
+        $this->postJson('/api/v1/management/academic-events', [...$data, 'academic_year_id' => $other->id, 'classroom_id' => Classroom::firstOrFail()->id])
+            ->assertCreated()->assertJsonPath('data.academic_year_id', $year->id)->assertJsonPath('data.classroom_id', null);
+        $this->putJson('/api/v1/management/academic-events/'.$id, [...$data, 'title' => 'Título editado'])->assertOk()->assertJsonPath('data.classroom_id', null);
+        AcademicYear::whereKey($year->id)->update(['status' => 'Cerrado']);
+        $this->postJson('/api/v1/management/academic-events', $data)->assertUnprocessable()->assertJsonValidationErrors('academic_year_id');
+    }
+
     public function test_primary_competencies_are_available_for_evaluations_without_duplicates(): void
     {
         $english = Course::where('name', 'Inglés')->firstOrFail();

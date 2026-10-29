@@ -93,7 +93,7 @@ class ConfiguracionController extends Controller
             'role' => ['required', Rule::exists('roles', 'code')->where('active', true)],
         ]);
 
-        return response()->json(['data' => User::create($datos), 'message' => 'Usuario creado.'], 201);
+        return response()->json(['data' => User::create([...$datos, 'active' => true]), 'message' => 'Usuario creado.'], 201);
     }
 
     public function actualizarUsuario(Request $request, int $id): JsonResponse

@@ -28,6 +28,7 @@ class EnsureAcademicPermission
         }
 
         [$module, $action] = match ($resource) {
+            'primary-levels' => ['grades', $request->isMethod('put') ? 'update' : 'view'],
             'bootstrap', 'dashboard' => ['dashboard', 'view'],
             'settings' => ['roles', 'update'],
             'users', 'roles' => ['roles', $this->restAction($request)],
@@ -74,6 +75,8 @@ class EnsureAcademicPermission
     private function managementModule(string $resource): string
     {
         return match ($resource) {
+            'learning-activities' => 'planning',
+            'conduct-records' => 'conduct',
             'administrative-staff' => 'personnel',
             'competencies' => 'courses',
             'teacher-assignments' => 'teacherAssignments',

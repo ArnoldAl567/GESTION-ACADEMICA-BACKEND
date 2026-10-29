@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class StudentObservation extends Model
 {
-    protected $fillable = ['enrollment_id', 'academic_period_id', 'type', 'observation', 'observed_on', 'recorded_by'];
+    protected $fillable = ['enrollment_id', 'academic_period_id', 'type', 'observation', 'observed_on', 'recorded_by', 'action_taken', 'follow_up_on', 'status'];
 
     protected $casts = ['observed_on' => 'date:Y-m-d'];
 

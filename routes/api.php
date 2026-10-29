@@ -28,6 +28,7 @@ Route::prefix('api/v1')->name('api.')->group(function () {
     Route::post('default-admin', [AuthController::class, 'defaultAdmin'])->middleware('throttle:20,1')->name('default-admin');
     Route::post('login', [AuthController::class, 'login'])->middleware('throttle:5,1')->name('login');
     Route::middleware(['auth', EnsureActiveUser::class, EnsureAcademicPermission::class, 'throttle:120,1'])->group(function () {
+        Route::match(['get','put'], 'primary-levels', [\App\Http\Controllers\Api\Academico\NivelesPrimariaController::class, 'handle']);
         Route::get('me', [AuthController::class, 'me'])->name('me');
         Route::post('logout', [AuthController::class, 'logout'])->name('logout');
         Route::put('password', [AuthController::class, 'password'])->name('password');
@@ -60,6 +61,8 @@ Route::prefix('api/v1')->name('api.')->group(function () {
         Route::get('report-cards/{enrollment}/pdf', [SeguimientoAcademicoController::class, 'pdf'])->whereNumber('enrollment')->name('report-cards.pdf');
 
         Route::prefix('management')->group(function () {
+            Route::apiResource('learning-activities', \App\Http\Controllers\Api\Academico\PlanificacionController::class)->except('show')->parameters(['learning-activities' => 'id']);
+            Route::apiResource('conduct-records', SeguimientoAcademicoController::class)->except('show')->parameters(['conduct-records' => 'id']);
             Route::apiResource('administrative-staff', PersonalAdministrativoController::class)->except('show')->parameters(['administrative-staff' => 'id']);
             Route::apiResource('competencies', CompetenciasController::class)->except('show')->parameters(['competencies' => 'id']);
             Route::apiResource('teacher-assignments', AsignacionesDocentesController::class)->except('show')->parameters(['teacher-assignments' => 'id']);

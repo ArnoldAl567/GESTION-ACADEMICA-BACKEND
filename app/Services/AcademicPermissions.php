@@ -10,10 +10,12 @@ class AcademicPermissions
         'dashboard', 'enrollment', 'attendance', 'schedule', 'teacherAssignments',
         'events', 'evaluations', 'grades', 'tracking', 'students', 'guardians',
         'teachers', 'personnel', 'academicCalendar', 'classrooms', 'courses',
-        'communications', 'reports', 'roles',
+        'communications', 'reports', 'roles', 'planning', 'conduct',
     ];
 
     private const TEACHER = [
+        'planning' => ['view', 'create', 'update', 'delete'],
+        'conduct' => ['view', 'create', 'update'],
         'dashboard' => ['view'],
         'enrollment' => ['view'],
         'attendance' => ['view', 'update'],

@@ -38,7 +38,11 @@ abstract class ControladorCrudInstitucional extends Controller
         }
         foreach (['course_id', 'classroom_id', 'academic_period_id', 'academic_year_id', 'status'] as $field) {
             if (isset($filters[$field]) && $filters[$field] !== '') {
-                $query->where($field, $filters[$field]);
+                if (static::RECURSO === 'student-observations' && $field === 'classroom_id') {
+                    $query->whereHas('enrollment', fn (Builder $enrollment) => $enrollment->where('classroom_id', $filters[$field]));
+                } else {
+                    $query->where($field, $filters[$field]);
+                }
             }
         }
         if (! empty($filters['student_id'])) {
@@ -90,7 +94,7 @@ abstract class ControladorCrudInstitucional extends Controller
         }
 
         $classrooms = $this->access->classroomIds($user);
-        if (in_array(static::RECURSO, ['teacher-assignments', 'academic-events', 'evaluations'])) {
+        if (in_array(static::RECURSO, ['teacher-assignments', 'academic-events', 'evaluations', 'learning-activities'])) {
             $query->where(fn (Builder $scope) => $scope
                 ->whereIn('classroom_id', $classrooms)
                 ->when(static::RECURSO === 'academic-events', fn (Builder $event) => $event->orWhereNull('classroom_id')));
@@ -112,7 +116,7 @@ abstract class ControladorCrudInstitucional extends Controller
             $query->whereIn('student_id', $this->access->students($user)->select('students.id'));
         } elseif (static::RECURSO === 'student-observations') {
             $query->whereHas('enrollment', fn (Builder $enrollment) => $enrollment
-                ->whereIn('student_id', $this->access->students($user)->select('students.id')));
+                ->whereIn('id', $this->access->enrollments($user)->select('enrollments.id')));
         }
     }
 }

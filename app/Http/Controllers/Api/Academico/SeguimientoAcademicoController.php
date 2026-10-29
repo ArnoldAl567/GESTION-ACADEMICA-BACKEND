@@ -81,12 +81,19 @@ class SeguimientoAcademicoController extends ControladorCrudInstitucional
             (int) $request->validated('academic_period_id'),
         );
         $settings = $this->seguimiento->configuracionInstitucion();
+        $periodos = \App\Models\AcademicPeriod::where('academic_year_id', $record['academic_period']->academic_year_id)->orderBy('number')->get();
+        $competencias = \App\Models\Competency::whereIn('course_id', $record['classroom']->courses()->pluck('courses.id'))->where(fn ($q) => $q->whereNull('grade')->orWhere('grade', $record['classroom']->grade))->with('course')->orderBy('course_id')->orderBy('id')->get();
+        $niveles = \Illuminate\Support\Facades\DB::table('competency_levels')->where('enrollment_id', $enrollment)->whereIn('academic_period_id', $periodos->pluck('id'))->get();
+        if ($request->user()->accessScope() === 'padre') {
+            $niveles = $niveles->whereIn('academic_period_id', $periodos->where('status', 'Cerrado')->pluck('id'));
+        }
         $filename = 'libreta-'.str($record['student']->name)->slug().'-'.$record['academic_period']->name.'.pdf';
 
         return Pdf::loadView('pdf.libreta-oficial', [
             'libreta' => $record,
             'institucion' => $settings,
             'logo' => public_path('escudo-ie-80404.png'),
+            'periodos' => $periodos, 'competencias' => $competencias, 'niveles' => $niveles,
         ])->setPaper('a4')->download($filename);
     }
 
