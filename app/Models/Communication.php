@@ -11,7 +11,7 @@ class Communication extends Model
 {
     use HasFactory;
 
-    protected $fillable = ['type', 'subject', 'body', 'audience', 'classroom_id', 'author_id', 'draft', 'published_at'];
+    protected $fillable = ['type', 'subject', 'body', 'audience', 'classroom_id', 'author_id', 'draft', 'published_at', 'academic_event_id'];
 
     public function author(): BelongsTo
     {

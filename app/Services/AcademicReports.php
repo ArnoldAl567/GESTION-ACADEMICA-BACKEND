@@ -7,12 +7,18 @@ use App\Models\Attendance;
 use App\Models\Classroom;
 use App\Models\Grade;
 use App\Models\User;
+use App\Servicios\Academico\NivelesLogroServicio;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Validation\ValidationException;
 
 class AcademicReports
 {
-    public function __construct(private AcademicAccess $access, private AcademicSummary $summary) {}
+    public function __construct(
+        private AcademicAccess $access,
+        private AcademicSummary $summary,
+        private NivelesLogroServicio $niveles,
+        private AcademicPermissions $permissions,
+    ) {}
 
     /** @param array<string, mixed> $filters */
     public function generar(User $user, array $filters): array
@@ -20,6 +26,7 @@ class AcademicReports
         abort_unless($user->active, 401);
 
         $type = $filters['type'];
+        $this->permissions->authorize($user, $type === 'academic' ? 'grades' : $type);
         $year = (int) $filters['year'];
         $period = (int) $filters['period'];
         $grade = (int) ($filters['grade'] ?? 0);
@@ -39,7 +46,7 @@ class AcademicReports
         $enrollmentIds = (clone $enrollments)->pluck('id');
 
         $result = match ($type) {
-            'academic' => $this->academic($user, $enrollmentIds, $period),
+            'academic' => $this->academic($user, $enrollmentIds, $year, $period),
             'attendance' => $this->attendance($enrollmentIds, $year, $period),
             'students' => $this->students($user, $enrollments, $year, $grade, $classroomId),
             'enrollment' => $this->enrollment($enrollments),
@@ -62,15 +69,28 @@ class AcademicReports
         ];
     }
 
-    private function academic(User $user, $enrollmentIds, int $period): array
+    private function academic(User $user, $enrollmentIds, int $year, int $period): array
     {
+        $courseIds = $this->access->courses($user)->pluck('id');
         $rows = Grade::whereIn('enrollment_id', $enrollmentIds)->where('period', $period)
-            ->whereIn('course_id', $this->access->courses($user)->pluck('id'))
+            ->whereIn('course_id', $courseIds)
             ->with(['enrollment.student', 'enrollment.classroom', 'course'])
             ->orderBy('enrollment_id')->get()
-            ->map(fn ($grade) => [$grade->enrollment->student->name, $grade->enrollment->classroom->grade, $grade->enrollment->classroom->section, $grade->course->name, $grade->period, $grade->score])->all();
+            ->map(fn ($grade) => [$grade->enrollment->student->name, $grade->enrollment->classroom->grade, $grade->enrollment->classroom->section, $grade->course->name, $grade->period, $grade->score, '', '']);
 
-        return ['columns' => ['Alumna', 'Grado', 'Sección', 'Curso', 'Periodo', 'Nota'], 'rows' => $rows];
+        $niveles = $this->niveles->consulta($enrollmentIds)
+            ->join('academic_years as y', 'y.id', '=', 'p.academic_year_id')
+            ->join('enrollments as e', 'e.id', '=', 'n.enrollment_id')
+            ->join('students as s', 's.id', '=', 'e.student_id')
+            ->join('classrooms as a', 'a.id', '=', 'e.classroom_id')
+            ->where('y.year', $year)->where('p.number', $period)->whereIn('curso.id', $courseIds)
+            ->addSelect('s.name as student', 'a.grade', 'a.section')->orderBy('s.name')->orderBy('curso.name')->get()
+            ->map(fn ($nivel) => [$nivel->student, $nivel->grade, $nivel->section, $nivel->course, $nivel->period_number, '', $nivel->competency, $nivel->level]);
+
+        return [
+            'columns' => ['Alumna', 'Grado', 'Sección', 'Curso', 'Periodo', 'Nota numérica', 'Competencia', 'Nivel de logro'],
+            'rows' => $niveles->concat($rows)->values()->all(),
+        ];
     }
 
     private function attendance($enrollmentIds, int $year, int $period): array

@@ -28,6 +28,9 @@ class PanelController extends Controller
         if ($configuracion && is_string($configuracion->achievement_rules ?? null)) {
             $configuracion->achievement_rules = json_decode($configuracion->achievement_rules, true);
         }
+        if ($configuracion) {
+            unset($configuracion->logo_path);
+        }
         $anio = (int) ($filtros['year'] ?? $configuracion->year ?? date('Y'));
         $usuario = $request->user()->load('roleRecord');
 
@@ -42,7 +45,7 @@ class PanelController extends Controller
             'courses' => $this->consultas->paraUsuario($usuario, 'courses')->whereHas('classrooms', fn (Builder $query) => $query->where('year', $anio))->get(),
             // En el panel familiar basta el nombre de la docente de su aula.
             'teachers' => $this->consultas->paraUsuario($usuario, 'teachers')
-                ->when($usuario->accessScope() === 'padre', fn (Builder $query) => $query->select('id', 'name'))
+                ->when(! $this->permisos->allows($usuario, 'teachers'), fn (Builder $query) => $query->select('id', 'name'))
                 ->get(),
             'dashboard' => $this->resumen->dashboard($usuario, $anio, (int) ($configuracion->period ?? 1)),
         ]);

@@ -29,9 +29,13 @@ class EnsureAcademicPermission
 
         [$module, $action] = match ($resource) {
             'primary-levels' => ['grades', $request->isMethod('put') ? 'update' : 'view'],
+            'academic-drive' => ['drive', $this->restAction($request)],
+            'student-document-files' => ['students', $request->isMethod('post') ? 'update' : 'view'],
+            'family-portal' => ['family', 'view'],
+            'academic-assistant' => ['assistant', 'view'],
             'bootstrap', 'dashboard' => ['dashboard', 'view'],
             'settings' => ['roles', 'update'],
-            'users', 'roles' => ['roles', $this->restAction($request)],
+            'users', 'roles' => ['roles', ($parts[4] ?? '') === 'activation' ? 'activate' : $this->restAction($request)],
             'reports' => ['reports', $subresource === 'export' ? 'export' : 'view'],
             'attendance' => ['attendance', $request->isMethod('put') ? 'update' : 'view'],
             'grades' => ['grades', $request->isMethod('put') ? 'update' : 'view'],

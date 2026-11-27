@@ -15,6 +15,7 @@ class SeguimientoAcademicoServicio
     public function __construct(
         private AcademicAccess $access,
         private ConfiguracionEvaluacionServicio $configuracion,
+        private NivelesLogroServicio $niveles,
     ) {}
 
     public function obtenerLibretas(User $user, int $classroomId, int $periodId): Collection
@@ -33,7 +34,7 @@ class SeguimientoAcademicoServicio
             ->with(['course:id,name', 'competency:id,course_id,name'])
             ->get();
 
-        return $this->access->enrollments($user)
+        $matriculas = $this->access->enrollments($user)
             ->where('classroom_id', $classroomId)
             ->where('status', 'Activo')
             ->with([
@@ -47,10 +48,26 @@ class SeguimientoAcademicoServicio
                         ->where('status', '!=', 'Cancelada')
                         ->when($user->accessScope() === 'padre', fn ($query) => $query->where('status', 'Calificada')))
                     ->with(['evaluation.course:id,name', 'evaluation.competency:id,course_id,name']),
-                'observations' => fn ($query) => $query->where('academic_period_id', $periodId)->latest('observed_on'),
+                'observations' => fn ($query) => $query->where('academic_period_id', $periodId)
+                    ->when($user->accessScope() === 'padre', fn ($items) => $items->where('visible_to_families', true))
+                    ->latest('observed_on'),
             ])
-            ->get()
-            ->map(fn (Enrollment $enrollment) => $this->convertirLibreta($enrollment, $period, $evaluations));
+            ->get();
+        $evolucion = $this->niveles->evolucion($matriculas->pluck('id'), $period->academic_year_id, $user->accessScope() === 'padre');
+
+        return $matriculas->map(function (Enrollment $enrollment) use ($period, $evaluations, $evolucion) {
+            $libreta = $this->convertirLibreta($enrollment, $period, $evaluations);
+            $niveles = $evolucion->get($enrollment->id, collect());
+            $libreta['primary_levels'] = $niveles->where('academic_period_id', $period->id)->values();
+            $libreta['progress'] = $niveles->groupBy('competency_id')->map(fn (Collection $registros) => [
+                'competency_id' => $registros->first()->competency_id,
+                'competency' => $registros->first()->competency,
+                'course' => $registros->first()->course,
+                'periods' => $registros->map(fn ($nivel) => ['name' => $nivel->period_name, 'level' => $nivel->level])->values(),
+            ])->values();
+
+            return $libreta;
+        });
     }
 
     public function obtenerLibreta(User $user, int $enrollmentId, int $periodId): array

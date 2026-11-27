@@ -40,6 +40,9 @@ class AcademicRequest extends FormRequest
     {
         $id = $this->route('id');
         $resource = $this->route('resource');
+        $bloquesHorarios = config('horarios.bloques');
+        $inicioHorario = $this->input('starts_at');
+        $finHorario = is_string($inicioHorario) ? ($bloquesHorarios[$inicioHorario] ?? '') : '';
         $unique = fn (string $table, string $column) => Rule::unique($table, $column)->ignore($id);
         $color = ['sometimes', 'regex:/^#[0-9a-fA-F]{6}$/'];
         $guardianRoleCodes = Role::where('scope', 'padre')->where('active', true)->pluck('code');
@@ -90,6 +93,11 @@ class AcademicRequest extends FormRequest
             'classrooms' => [
                 'year' => ['required', 'integer', 'between:2020,2100'],
                 'grade' => ['required', 'integer', 'between:1,6'],
+                'room_number' => [
+                    'sometimes', 'required', 'integer',
+                    'between:'.($this->integer('grade') * 100 + 1).','.($this->integer('grade') * 100 + 99),
+                    Rule::unique('classrooms', 'room_number')->where('year', $this->integer('year'))->ignore($id),
+                ],
                 'section' => ['required', 'regex:/^[A-Z]{1,3}$/', Rule::unique('classrooms')->where(fn ($q) => $q->where('year', $this->input('year'))->where('grade', $this->input('grade')))->ignore($id)],
                 'capacity' => ['required', 'integer', 'between:1,100'],
             ],
@@ -120,8 +128,8 @@ class AcademicRequest extends FormRequest
                 'course_id' => ['required', 'exists:courses,id'],
                 'teacher_id' => ['sometimes', 'nullable', Rule::exists('teachers', 'id')->where('status', 'Activo')],
                 'day' => ['required', 'integer', 'between:1,5'],
-                'starts_at' => ['required', 'date_format:H:i'],
-                'ends_at' => ['required', 'date_format:H:i', 'after:starts_at'],
+                'starts_at' => ['required', 'date_format:H:i', Rule::in(array_keys($bloquesHorarios))],
+                'ends_at' => ['required', 'date_format:H:i', 'after:starts_at', Rule::in([$finHorario])],
             ],
             'communications' => [
                 'type' => ['required', 'in:Comunicado,Circular,Urgente'],
@@ -137,6 +145,17 @@ class AcademicRequest extends FormRequest
 
     public function messages(): array
     {
-        return ['required' => 'El campo :attribute es obligatorio.', 'unique' => 'Ya existe un registro con ese :attribute.', 'exists' => 'El valor de :attribute no existe.', 'digits' => ':attribute debe tener :digits dígitos.'];
+        return [
+            'starts_at.in' => 'Selecciona un bloque de clase válido. El recreo es de 9:45 a 10:00.',
+            'ends_at.in' => 'Cada clase debe durar exactamente 45 minutos y respetar el bloque seleccionado.',
+            'room_number.required' => 'Ingresa el número del aula física.',
+            'room_number.integer' => 'El número de aula debe ser un número entero.',
+            'room_number.between' => 'Para este grado, el aula debe estar entre :min y :max.',
+            'room_number.unique' => 'Este número de aula ya está asignado en el año académico seleccionado.',
+            'required' => 'El campo :attribute es obligatorio.',
+            'unique' => 'Ya existe un registro con ese :attribute.',
+            'exists' => 'El valor de :attribute no existe.',
+            'digits' => ':attribute debe tener :digits dígitos.',
+        ];
     }
 }

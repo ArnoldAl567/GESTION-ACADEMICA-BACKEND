@@ -11,12 +11,12 @@ use App\Models\Course;
 use App\Models\Enrollment;
 use App\Models\Role;
 use App\Models\Student;
-use App\Models\Teacher;
 use App\Models\TeacherAssignment;
 use App\Models\User;
 use Database\Seeders\AcademicSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
 class AcademicApiTest extends TestCase
@@ -157,12 +157,12 @@ class AcademicApiTest extends TestCase
         $id = $this->postJson('/api/v1/guardians', $data)->assertCreated()->assertJsonPath('data.status', 'Activo')->json('data.id');
         $account = User::where('email', $data['email'])->firstOrFail();
         $this->assertDatabaseHas('guardians', ['id' => $id, 'user_id' => $account->id, 'status' => 'Activo']);
-        $this->assertTrue(\Illuminate\Support\Facades\Hash::check($data['password'], $account->password));
+        $this->assertTrue(Hash::check($data['password'], $account->password));
         $edited = array_diff_key($data, ['password' => true]);
         $this->putJson('/api/v1/guardians/'.$id, [...$edited, 'name' => 'Elena Vargas Pérez', 'email' => 'elena.nuevo@example.test', 'status' => 'Activo'])->assertOk();
         $this->assertDatabaseHas('guardians', ['id' => $id, 'user_id' => $account->id]);
         $this->assertDatabaseHas('users', ['id' => $account->id, 'email' => 'elena.nuevo@example.test', 'name' => 'Elena Vargas Pérez']);
-        $this->assertTrue(\Illuminate\Support\Facades\Hash::check($data['password'], $account->fresh()->password));
+        $this->assertTrue(Hash::check($data['password'], $account->fresh()->password));
         $this->postJson('/api/v1/guardians', [...$data, 'dni' => '44556689', 'email' => 'admin@colegio.edu.pe'])->assertUnprocessable()->assertJsonValidationErrors('email');
         $this->assertDatabaseMissing('guardians', ['dni' => '44556689']);
         $this->postJson('/api/v1/logout')->assertOk();
@@ -358,16 +358,34 @@ class AcademicApiTest extends TestCase
         $this->actingAs($this->admin());
         $course = Course::firstOrFail();
         $rooms = $course->classrooms()->orderBy('id')->take(2)->get();
-        $data = ['classroom_id' => $rooms[0]->id, 'course_id' => $course->id, 'teacher_id' => $rooms[0]->activeAssignment->teacher_id, 'day' => 1, 'starts_at' => '14:00', 'ends_at' => '14:45'];
+        $data = ['classroom_id' => $rooms[0]->id, 'course_id' => $course->id, 'teacher_id' => $rooms[0]->activeAssignment->teacher_id, 'day' => 1, 'starts_at' => '07:30', 'ends_at' => '08:15'];
         $this->postJson('/api/v1/schedules', $data)->assertCreated();
-        $data['starts_at'] = '14:30';
         $this->postJson('/api/v1/schedules', $data)->assertUnprocessable()->assertJsonValidationErrors('starts_at');
         $data['classroom_id'] = $rooms[1]->id;
         $data['teacher_id'] = $rooms[1]->activeAssignment->teacher_id;
-        $data['ends_at'] = '15:30';
         $this->postJson('/api/v1/schedules', $data)->assertCreated();
         $data['teacher_id'] = $rooms[0]->activeAssignment->teacher_id;
         $this->postJson('/api/v1/schedules', $data)->assertUnprocessable()->assertJsonValidationErrors('teacher_id');
+    }
+
+    public function test_schedule_uses_fixed_45_minute_blocks_and_keeps_recess_free(): void
+    {
+        $this->actingAs($this->admin());
+        $aula = Classroom::where('year', 2026)->where('grade', 1)->where('section', 'A')->firstOrFail();
+        $datos = ['classroom_id' => $aula->id, 'course_id' => $aula->courses()->firstOrFail()->id,
+            'day' => 2, 'starts_at' => '07:30', 'ends_at' => '08:15'];
+        $id = $this->postJson('/api/v1/schedules', $datos)->assertCreated()->json('data.id');
+        $this->postJson('/api/v1/schedules', [...$datos, 'ends_at' => '08:00'])
+            ->assertUnprocessable()->assertJsonValidationErrors('ends_at');
+        $this->postJson('/api/v1/schedules', [...$datos, 'starts_at' => '07:45', 'ends_at' => '08:30'])
+            ->assertUnprocessable()->assertJsonValidationErrors('starts_at');
+        $this->postJson('/api/v1/schedules', [...$datos, 'starts_at' => '09:45', 'ends_at' => '10:30'])
+            ->assertUnprocessable()->assertJsonValidationErrors('starts_at');
+        $this->putJson('/api/v1/schedules/'.$id, [...$datos, 'ends_at' => '09:00'])
+            ->assertUnprocessable()->assertJsonValidationErrors('ends_at');
+        $this->putJson('/api/v1/schedules/'.$id, [...$datos, 'starts_at' => '10:00', 'ends_at' => '10:45'])
+            ->assertOk();
+        $this->assertDatabaseHas('schedules', ['id' => $id, 'starts_at' => '10:00:00', 'ends_at' => '10:45:00']);
     }
 
     public function test_communications_respect_audience_drafts_and_per_user_receipts(): void
@@ -453,11 +471,11 @@ class AcademicApiTest extends TestCase
 
         $this->getJson('/api/v1/roles')
             ->assertOk()
-            ->assertJsonPath('total', 3)
+            ->assertJsonPath('total', 7)
             ->assertJsonPath('data.0.system', true);
 
         $data = [
-            'code' => 'coordinador',
+            'code' => 'coordinacion_prueba',
             'name' => 'Coordinador académico',
             'description' => 'Supervisa el trabajo académico.',
             'scope' => 'docente',
@@ -478,14 +496,14 @@ class AcademicApiTest extends TestCase
             ->assertJsonPath('data.active', false);
         $this->putJson('/api/v1/roles/'.$roleId.'/activation', ['active' => true])->assertOk();
 
-        User::factory()->create(['role' => 'coordinador']);
+        User::factory()->create(['role' => 'coordinacion_prueba']);
         $this->deleteJson('/api/v1/roles/'.$roleId)->assertUnprocessable();
         $this->deleteJson('/api/v1/roles/'.Role::where('code', 'docente')->value('id'))->assertUnprocessable();
         $this->putJson('/api/v1/roles/'.Role::where('code', 'admin')->value('id').'/activation', ['active' => false])
             ->assertUnprocessable();
 
         $freeRoleId = Role::create([
-            'code' => 'auxiliar',
+            'code' => 'auxiliar_prueba',
             'name' => 'Auxiliar',
             'description' => 'Apoya el registro académico.',
             'scope' => 'docente',

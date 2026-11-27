@@ -14,6 +14,7 @@ class ActividadAprendizajeSolicitud extends SolicitudAcademica
             'title' => ['required', 'string', 'max:180'],
             'description' => ['required', 'string', 'max:8000'],
             'materials' => ['nullable', 'string', 'max:4000'],
+            'visible_to_families' => ['sometimes', 'boolean'],
             'scheduled_on' => ['required', 'date'],
             'due_on' => ['nullable', 'date', 'after_or_equal:scheduled_on'],
             'status' => ['required', 'in:Planificada,En curso,Completada,Cancelada'],

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\Academico;
 
 use App\Http\Controllers\Controller;
 use App\Models\AcademicYear;
+use App\Models\Role;
 use App\Models\User;
 use App\Services\AcademicAccess;
 use App\Servicios\ReglasAcademicas;
@@ -99,9 +100,23 @@ class ConfiguracionController extends Controller
     public function actualizarUsuario(Request $request, int $id): JsonResponse
     {
         $this->acceso->admin($request->user());
-        $datos = $request->validate(['active' => ['required', 'boolean']]);
-        $this->reglas->verificar($id !== $request->user()->id || $datos['active'], 'active', 'No puedes desactivar tu propia cuenta.');
+        $datos = $request->validate([
+            'active' => ['required_without:role', 'boolean'],
+            'role' => ['required_without:active', 'string', Rule::exists('roles', 'code')->where('active', true)],
+        ]);
         $usuario = User::findOrFail($id);
+        if ($id === $request->user()->id) {
+            $this->reglas->verificar($datos['active'] ?? true, 'active', 'No puedes desactivar tu propia cuenta.');
+            $this->reglas->verificar(($datos['role'] ?? $usuario->role) === $usuario->role, 'role', 'No puedes cambiar tu propio rol.');
+        }
+        if (isset($datos['role']) && $datos['role'] !== $usuario->role) {
+            $perfil = Role::where('code', $datos['role'])->firstOrFail();
+            $docente = DB::table('teachers')->where('user_id', $id)->exists();
+            $apoderado = DB::table('guardians')->where('user_id', $id)->exists()
+                || DB::table('students')->where('guardian_user_id', $id)->exists();
+            $this->reglas->verificar(! $docente || $perfil->scope === 'docente', 'role', 'La cuenta está vinculada a una docente.');
+            $this->reglas->verificar(! $apoderado || $perfil->scope === 'padre', 'role', 'La cuenta está vinculada a un apoderado.');
+        }
         $usuario->update($datos);
 
         return response()->json(['data' => $usuario, 'message' => 'Usuario actualizado.']);

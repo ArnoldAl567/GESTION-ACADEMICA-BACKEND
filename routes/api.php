@@ -1,6 +1,8 @@
 <?php
 
 use App\Http\Controllers\Api\AcademicController;
+use App\Http\Controllers\Api\Academico\ArchivosAcademicosController;
+use App\Http\Controllers\Api\Academico\AsistenteAcademicoController;
 use App\Http\Controllers\Api\Academico\AsignacionesDocentesController;
 use App\Http\Controllers\Api\Academico\AsistenciaController;
 use App\Http\Controllers\Api\Academico\CalendarioAcademicoController;
@@ -11,10 +13,12 @@ use App\Http\Controllers\Api\Academico\ConfiguracionController;
 use App\Http\Controllers\Api\Academico\DocumentosEstudiantesController;
 use App\Http\Controllers\Api\Academico\EvaluacionesController;
 use App\Http\Controllers\Api\Academico\EventosAcademicosController;
+use App\Http\Controllers\Api\Academico\LogoInstitucionalController;
 use App\Http\Controllers\Api\Academico\MatriculasController;
 use App\Http\Controllers\Api\Academico\PanelController;
 use App\Http\Controllers\Api\Academico\PerfilApoderadoController;
 use App\Http\Controllers\Api\Academico\PersonalAdministrativoController;
+use App\Http\Controllers\Api\Academico\PortalFamiliaController;
 use App\Http\Controllers\Api\Academico\ReportesController;
 use App\Http\Controllers\Api\Academico\RolesController;
 use App\Http\Controllers\Api\Academico\SeguimientoAcademicoController;
@@ -24,10 +28,19 @@ use App\Http\Middleware\EnsureAcademicPermission;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('api/v1')->name('api.')->group(function () {
+    Route::get('branding', [LogoInstitucionalController::class, 'estado'])->name('branding');
+    Route::get('branding/logo', [LogoInstitucionalController::class, 'mostrar'])->name('branding.logo');
     Route::get('csrf', [AuthController::class, 'csrf'])->name('csrf');
     Route::post('default-admin', [AuthController::class, 'defaultAdmin'])->middleware('throttle:20,1')->name('default-admin');
     Route::post('login', [AuthController::class, 'login'])->middleware('throttle:5,1')->name('login');
     Route::middleware(['auth', EnsureActiveUser::class, EnsureAcademicPermission::class, 'throttle:120,1'])->group(function () {
+        Route::post('settings/logo', [LogoInstitucionalController::class, 'guardar'])->name('settings.logo');
+        Route::get('family-portal', [PortalFamiliaController::class, 'mostrar'])->name('family-portal');
+        Route::post('academic-assistant', [AsistenteAcademicoController::class, 'conversar'])->middleware('throttle:12,1')->name('academic-assistant');
+        Route::apiResource('academic-drive', ArchivosAcademicosController::class)->except('show')->parameters(['academic-drive' => 'id']);
+        Route::get('academic-drive/{id}/file', [ArchivosAcademicosController::class, 'archivoDrive'])->whereNumber('id');
+        Route::get('student-document-files/{id}', [ArchivosAcademicosController::class, 'archivoFicha'])->whereNumber('id');
+        Route::post('student-document-files/{id}', [ArchivosAcademicosController::class, 'adjuntarFicha'])->whereNumber('id');
         Route::match(['get','put'], 'primary-levels', [\App\Http\Controllers\Api\Academico\NivelesPrimariaController::class, 'handle']);
         Route::get('me', [AuthController::class, 'me'])->name('me');
         Route::post('logout', [AuthController::class, 'logout'])->name('logout');
@@ -48,6 +61,7 @@ Route::prefix('api/v1')->name('api.')->group(function () {
         Route::post('users', [ConfiguracionController::class, 'crearUsuario'])->name('users.store');
         Route::put('users/{id}', [ConfiguracionController::class, 'actualizarUsuario'])->whereNumber('id')->name('users.update');
         Route::get('roles', [RolesController::class, 'index'])->name('roles.index');
+        Route::get('roles/permission-matrix', [RolesController::class, 'matrices'])->name('roles.permissions');
         Route::post('roles', [RolesController::class, 'store'])->name('roles.store');
         Route::put('roles/{id}', [RolesController::class, 'update'])->whereNumber('id')->name('roles.update');
         Route::put('roles/{id}/activation', [RolesController::class, 'activation'])->whereNumber('id')->name('roles.activation');

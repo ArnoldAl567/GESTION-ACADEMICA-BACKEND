@@ -51,4 +51,12 @@
 <table class="leyenda"><tr><td><b>AD — LOGRO DESTACADO</b></td><td>Evidencia aprendizajes superiores a los esperados en la competencia.</td></tr><tr><td><b>A — LOGRO ESPERADO</b></td><td>Alcanza el nivel esperado respecto de la competencia.</td></tr><tr><td><b>B — EN PROCESO</b></td><td>Se aproxima al nivel esperado y requiere acompañamiento.</td></tr><tr><td><b>C — EN INICIO</b></td><td>Requiere mayor tiempo y acompañamiento para desarrollar la competencia.</td></tr></table>
 <p><b>Comentario general:</b> {{$libreta['descriptive_conclusion']}}</p><p><b>Conducta:</b> {{$libreta['conduct']}}</p>
 <table><tr><th>Periodo consultado</th><th>Faltas</th><th>Justificadas</th><th>Tardanzas</th></tr><tr><td>{{$libreta['academic_period']->name}}</td><td>{{$libreta['attendance_detail']['absent']}}</td><td>{{$libreta['attendance_detail']['justified']}}</td><td>{{$libreta['attendance_detail']['late']}}</td></tr></table>
-<table class="firmas"><tr><td>____________________________<br>Firma del docente o tutor(a)</td><td>____________________________<br>{{$institucion->director_name??''}}<br>Firma y sello del director(a)</td></tr></table><p>Fecha de emisión: {{now()->format('d/m/Y')}}</p><div class="pie">{{$institucion->name}} — Primaria</div></body></html>
+<table class="firmas">
+    <tr>
+        <td>____________________________<br>{{ $institucion->tutor_signature_label ?: 'Firma del docente o tutor(a)' }}</td>
+        <td>____________________________<br>{{ $institucion->director_name }}<br>{{ $institucion->director_title ?: 'Dirección' }}</td>
+    </tr>
+</table>
+<p>Fecha de emisión: {{ now()->format('d/m/Y') }}</p>
+<div class="pie">{{ $institucion->report_card_footer ?: $institucion->name }}</div>
+</body></html>

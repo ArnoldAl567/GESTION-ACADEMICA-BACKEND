@@ -136,6 +136,7 @@ class AcademicPermissionsTest extends TestCase
         $otraAula = Classroom::where('year', 2026)->whereKeyNot($aula->id)->firstOrFail();
         $curso = $aula->courses()->firstOrFail();
         $titular = $aula->activeAssignment->teacher;
+        Schedule::where('classroom_id', $aula->id)->where('day', 3)->where('starts_at', '08:15')->delete();
 
         $this->actingAs($marta)->getJson('/api/v1/bootstrap')
             ->assertOk()
@@ -146,16 +147,16 @@ class AcademicPermissionsTest extends TestCase
         $bloque = [
             'classroom_id' => $aula->id,
             'course_id' => $curso->id,
-            'day' => 1,
-            'starts_at' => '13:00',
-            'ends_at' => '13:45',
+            'day' => 3,
+            'starts_at' => '08:15',
+            'ends_at' => '09:00',
         ];
         $this->postJson('/api/v1/schedules', [...$bloque, 'classroom_id' => $otraAula->id])->assertForbidden();
         $id = $this->postJson('/api/v1/schedules', $bloque)
             ->assertCreated()
             ->assertJsonPath('data.teacher_id', $titular->id)
             ->json('data.id');
-        $this->putJson('/api/v1/schedules/'.$id, [...$bloque, 'course_id' => $curso->id, 'ends_at' => '14:00'])
+        $this->putJson('/api/v1/schedules/'.$id, [...$bloque, 'course_id' => $aula->courses()->whereKeyNot($curso->id)->firstOrFail()->id])
             ->assertOk()->assertJsonPath('data.teacher_id', $titular->id);
         $this->putJson('/api/v1/schedules/'.$id, [...$bloque, 'classroom_id' => $otraAula->id])->assertForbidden();
         $this->deleteJson('/api/v1/schedules/'.$id)->assertOk();

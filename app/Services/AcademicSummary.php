@@ -8,14 +8,16 @@ use Illuminate\Database\Eloquent\Builder;
 
 class AcademicSummary
 {
-    public function __construct(private AcademicAccess $access) {}
+    public function __construct(private AcademicAccess $access, private AcademicPermissions $permissions) {}
 
     public function dashboard(User $user, int $year, int $period): array
     {
-        $mostrarNotas = $user->accessScope() !== 'padre' || AcademicPeriod::where('number', $period)
-            ->where('status', 'Cerrado')->whereHas('academicYear', fn (Builder $q) => $q->where('year', $year))->exists();
+        $mostrarNotas = $this->permissions->allows($user, 'grades') && ($user->accessScope() !== 'padre' || AcademicPeriod::where('number', $period)
+            ->where('status', 'Cerrado')->whereHas('academicYear', fn (Builder $q) => $q->where('year', $year))->exists());
+        $mostrarAsistencia = $this->permissions->allows($user, 'attendance');
         $enrollments = $this->access->enrollments($user)->where('year', $year)->with([
-            'student', 'classroom', 'attendances',
+            'student', 'classroom',
+            'attendances' => fn ($q) => $q->when(! $mostrarAsistencia, fn ($records) => $records->whereRaw('1 = 0')),
             'grades' => fn ($q) => $q->where('period', $period)
                 ->when(! $mostrarNotas, fn ($grades) => $grades->whereRaw('1 = 0')),
         ])->get();
@@ -57,8 +59,10 @@ class AcademicSummary
             'performance' => $performance,
             'weekly' => $weekly,
             'trend' => $trend,
-            'alerts' => $alerts,
-            'activity' => $enrollments->sortByDesc('updated_at')->take(6)->map(fn ($e) => ['description' => 'Matrícula: '.$e->student->name.' — '.$e->status, 'date' => $e->updated_at->toIso8601String()])->values()->all(),
+            'alerts' => $this->permissions->allows($user, 'students') ? $alerts : [],
+            'activity' => $this->permissions->allows($user, 'enrollment') && $this->permissions->allows($user, 'students')
+                ? $enrollments->sortByDesc('updated_at')->take(6)->map(fn ($e) => ['description' => 'Matrícula: '.$e->student->name.' — '.$e->status, 'date' => $e->updated_at->toIso8601String()])->values()->all()
+                : [],
         ];
     }
 }

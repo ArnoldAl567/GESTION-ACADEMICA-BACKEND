@@ -10,10 +10,12 @@ class AcademicPermissions
         'dashboard', 'enrollment', 'attendance', 'schedule', 'teacherAssignments',
         'events', 'evaluations', 'grades', 'tracking', 'students', 'guardians',
         'teachers', 'personnel', 'academicCalendar', 'classrooms', 'courses',
-        'communications', 'reports', 'roles', 'planning', 'conduct',
+        'communications', 'reports', 'roles', 'planning', 'conduct', 'drive', 'assistant', 'family',
     ];
 
     private const TEACHER = [
+        'drive' => ['view', 'create', 'update', 'delete'],
+        'assistant' => ['view'],
         'planning' => ['view', 'create', 'update', 'delete'],
         'conduct' => ['view', 'create', 'update'],
         'dashboard' => ['view'],
@@ -36,6 +38,8 @@ class AcademicPermissions
     ];
 
     private const GUARDIAN = [
+        'drive' => ['view'],
+        'family' => ['view'],
         'dashboard' => ['view'],
         'enrollment' => ['view'],
         'attendance' => ['view'],
@@ -48,7 +52,31 @@ class AcademicPermissions
         'communications' => ['view', 'receipt'],
     ];
 
-    private const ADMIN_ACTIONS = ['view', 'create', 'update', 'delete', 'export', 'activate', 'receipt'];
+    public const ADMIN_ACTIONS = ['view', 'create', 'update', 'delete', 'export', 'activate', 'receipt'];
+
+    public function matrix(string $scope): array
+    {
+        return match ($scope) {
+            'admin' => array_replace(
+                array_fill_keys(['students', 'guardians', 'teachers', 'personnel', 'classrooms', 'courses', 'teacherAssignments', 'schedule', 'events', 'evaluations', 'planning', 'conduct', 'drive'], ['view', 'create', 'update', 'delete']),
+                [
+                    'dashboard' => ['view'],
+                    'assistant' => ['view'],
+                    'enrollment' => ['view', 'create', 'update', 'delete', 'activate'],
+                    'academicCalendar' => ['view', 'create', 'update', 'delete', 'activate'],
+                    'attendance' => ['view', 'update'],
+                    'grades' => ['view', 'update'],
+                    'tracking' => ['view', 'create', 'update', 'delete', 'export'],
+                    'communications' => ['view', 'create', 'update', 'delete', 'receipt'],
+                    'reports' => ['view', 'export'],
+                    'roles' => ['view', 'create', 'update', 'delete', 'activate'],
+                ]
+            ),
+            'docente' => self::TEACHER,
+            'padre' => self::GUARDIAN,
+            default => [],
+        };
+    }
 
     public function allows(User $user, string $module, string $action = 'view'): bool
     {
@@ -79,11 +107,12 @@ class AcademicPermissions
             return [];
         }
 
-        return match ($user->accessScope()) {
-            'admin' => self::ADMIN_ACTIONS,
-            'docente' => self::TEACHER[$module] ?? [],
-            'padre' => self::GUARDIAN[$module] ?? [],
-            default => [],
-        };
+        $maximum = $this->matrix($user->accessScope())[$module] ?? [];
+        $custom = $user->roleRecord?->permissions;
+        if ($custom === null || $user->roleRecord?->system) {
+            return $user->accessScope() === 'admin' && $module !== 'family' ? self::ADMIN_ACTIONS : $maximum;
+        }
+
+        return $module === 'dashboard' ? ['view'] : array_values(array_intersect($maximum, $custom[$module] ?? []));
     }
 }

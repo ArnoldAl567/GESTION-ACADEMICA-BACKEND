@@ -56,6 +56,7 @@ class AcademicController extends Controller
             $term = '%'.mb_strtolower($filters['q']).'%';
             $query->where(function (Builder $search) use ($term) {
                 $search->whereRaw('LOWER(section) LIKE ?', [$term])
+                    ->orWhereRaw('CAST(room_number AS TEXT) LIKE ?', [$term])
                     ->orWhereRaw('CAST(grade AS TEXT) LIKE ?', [$term]);
             });
         }
@@ -121,6 +122,10 @@ class AcademicController extends Controller
         try {
             $model = DB::transaction(function () use ($request, $resource, $id, $data) {
                 $model = $id ? $this->consultas->paraUsuario($request->user(), $resource)->lockForUpdate()->findOrFail($id) : new (self::MODELS[$resource]);
+                if ($resource === 'classrooms' && ! array_key_exists('room_number', $data)
+                    && (! $id || (int) $model->grade !== (int) $data['grade'])) {
+                    $data['room_number'] = Classroom::sugerirNumero((int) $data['year'], (int) $data['grade']);
+                }
                 if ($resource === 'academic-years' && $id && (int) $model->year !== (int) $data['year']) {
                     $inUse = Classroom::where('year', $model->year)->exists() || Enrollment::where('year', $model->year)->exists();
                     $this->reglas->verificar(! $inUse, 'year', 'El año tiene aulas o matrículas asociadas y no se puede cambiar.');
@@ -191,6 +196,7 @@ class AcademicController extends Controller
                     $this->reglas->verificar(! $conflict, 'starts_at', 'El aula o docente ya tiene una clase en ese horario.');
                 }
                 if ($resource === 'communications') {
+                    abort_if($id && $model->academic_event_id, 422, 'Este comunicado se actualiza desde Calendario y eventos.');
                     if ($id) {
                         abort_unless($request->user()->accessScope() === 'admin' || $model->author_id === $request->user()->id, 403);
                     }
@@ -238,6 +244,9 @@ class AcademicController extends Controller
             }, 3);
         } catch (QueryException $exception) {
             if (in_array($exception->getCode(), ['23505', '23000'])) {
+                if ($resource === 'classrooms' && str_contains($exception->getMessage(), 'classrooms_year_room_number_unique')) {
+                    throw ValidationException::withMessages(['room_number' => 'Este número de aula ya está asignado en el año académico seleccionado.']);
+                }
                 throw ValidationException::withMessages(['record' => 'El registro ya existe o tiene una relación no válida.']);
             }
             throw $exception;
@@ -250,6 +259,7 @@ class AcademicController extends Controller
     {
         $resource === 'schedules' ? $this->access->staff($request->user()) : $this->access->admin($request->user());
         $model = $this->consultas->paraUsuario($request->user(), $resource)->findOrFail($id);
+        abort_if($resource === 'communications' && $model->academic_event_id, 422, 'Este comunicado se elimina desde Calendario y eventos.');
         if ($resource === 'schedules') {
             $this->access->schedule($request->user(), (int) $model->classroom_id);
         }

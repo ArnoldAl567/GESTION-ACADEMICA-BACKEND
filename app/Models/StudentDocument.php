@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class StudentDocument extends Model
 {
@@ -14,5 +15,10 @@ class StudentDocument extends Model
     public function student(): BelongsTo
     {
         return $this->belongsTo(Student::class);
+    }
+
+    public function attachment(): HasOne
+    {
+        return $this->hasOne(ArchivoAcademico::class, 'student_document_id');
     }
 }

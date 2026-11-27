@@ -9,11 +9,12 @@ use App\Models\Guardian;
 use App\Models\Schedule;
 use App\Models\User;
 use App\Services\AcademicAccess;
+use App\Services\AcademicPermissions;
 use Illuminate\Database\Eloquent\Builder;
 
 class ConsultasAcademicas
 {
-    public function __construct(private AcademicAccess $acceso) {}
+    public function __construct(private AcademicAccess $acceso, private AcademicPermissions $permisos) {}
 
     public function paraUsuario(User $usuario, string $recurso): Builder
     {
@@ -25,7 +26,7 @@ class ConsultasAcademicas
             'teachers' => $usuario->accessScope() === 'padre'
                 ? $this->acceso->teachers($usuario)->select('id', 'name', 'status')->with('assignments.classroom')
                 : $this->acceso->teachers($usuario)->with(['courses.classrooms', 'assignments.classroom']),
-            'courses' => $usuario->accessScope() === 'admin'
+            'courses' => $usuario->accessScope() === 'admin' && $this->permisos->allows($usuario, 'teachers')
                 ? $this->acceso->courses($usuario)->with(['teachers', 'classrooms'])
                 : $this->acceso->courses($usuario)->with('classrooms'),
             'classrooms' => Classroom::whereIn('id', $this->acceso->classroomIds($usuario))->with('activeAssignment.teacher:id,name')->withCount([
@@ -34,9 +35,9 @@ class ConsultasAcademicas
             ]),
             'enrollments' => $this->acceso->enrollments($usuario)->with(['student', 'classroom']),
             'schedules' => Schedule::whereIn('classroom_id', $this->acceso->classroomIds($usuario))
-                ->with($usuario->accessScope() === 'padre'
-                    ? ['course', 'teacher:id,name,status', 'classroom']
-                    : ['course', 'teacher', 'classroom']),
+                ->with($this->permisos->allows($usuario, 'teachers')
+                    ? ['course', 'teacher', 'classroom']
+                    : ['course', 'teacher:id,name,status', 'classroom']),
             'communications' => $this->acceso->communications($usuario)->with([
                 'author:id,name',
                 'readers' => fn ($query) => $query->where('users.id', $usuario->id),

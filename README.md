@@ -12,7 +12,7 @@ Terminal del backend:
 
 ```powershell
 cd GESTION_ACADEMICA_BACKEND
-php artisan serve --host=127.0.0.1 --port=8001
+php artisan serve --host=127.0.0.1 --port=8000
 ```
 
 Otra terminal, para Angular:
@@ -22,7 +22,24 @@ cd GESTION_ACADEMICA_FRONTEND
 npm start
 ```
 
-Abre http://127.0.0.1:4200. El proxy de Angular envía `/api/**` a Laravel. Si Angular estaba abierto antes del cambio, reinícialo para cargar `proxy.conf.json`.
+Abre http://127.0.0.1:4200. El proxy de Angular envía `/api/**` a Laravel en el puerto 8000. Si Angular estaba abierto antes del cambio, reinícialo para cargar `proxy.conf.json`.
+
+## Asistente académico local
+
+El Asistente académico está disponible para las docentes y los roles administrativos con el permiso correspondiente. Instala [Ollama para Windows](https://docs.ollama.com/windows), inícialo y descarga el modelo:
+
+```powershell
+ollama pull qwen2.5:1.5b
+```
+
+El backend usa `http://127.0.0.1:11434` y `qwen2.5:1.5b` por defecto. Si cambias la instalación, configura `OLLAMA_URL` y `OLLAMA_MODEL` en el `.env` de Laravel y reinicia el backend. El asistente recibe recuentos del ámbito autorizado del usuario. Las consultas no se guardan en PostgreSQL.
+
+## Archivos y publicaciones familiares
+
+- **Aula Drive** guarda los archivos en `storage/app/private` y aplica permisos al listar, abrir o descargar. Incluye esa carpeta en las copias de seguridad junto con PostgreSQL.
+- **Alumnas → Ver → Documentos** permite adjuntar un archivo privado a la ficha. El límite por archivo es 2 MB.
+- El **Portal de Padres** muestra las tareas y observaciones que el personal marque para compartir. Las notas y la evolución se publican al cerrar cada periodo.
+- Los permisos de los perfiles Director, Coordinador, Auxiliar y Secretaría se pueden ajustar en **Usuarios y roles**. La migración registra los perfiles. Las cuentas se asignan desde **Configuración**.
 
 ## Acceso temporal sin login
 

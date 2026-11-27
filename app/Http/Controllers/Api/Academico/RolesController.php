@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\RoleRequest;
 use App\Models\Role;
 use App\Services\AcademicAccess;
+use App\Services\AcademicPermissions;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -14,6 +15,15 @@ use Illuminate\Validation\ValidationException;
 class RolesController extends Controller
 {
     public function __construct(private AcademicAccess $access) {}
+
+    public function matrices(AcademicPermissions $permissions): JsonResponse
+    {
+        return response()->json([
+            'admin' => $permissions->matrix('admin'),
+            'docente' => $permissions->matrix('docente'),
+            'padre' => $permissions->matrix('padre'),
+        ]);
+    }
 
     public function index(Request $request): JsonResponse
     {
@@ -51,8 +61,14 @@ class RolesController extends Controller
         if ($role->code !== $data['code'] && ($role->system || $role->users_count > 0)) {
             throw ValidationException::withMessages(['code' => 'No puedes cambiar el código de un rol base o asignado a usuarios.']);
         }
-        if ($role->system && $role->scope !== $data['scope']) {
-            throw ValidationException::withMessages(['scope' => 'El nivel de acceso de un rol base no se puede cambiar.']);
+        if (($role->system || $role->users_count > 0) && $role->scope !== $data['scope']) {
+            throw ValidationException::withMessages(['scope' => 'El alcance de un rol base o asignado a cuentas no se puede cambiar.']);
+        }
+        if ($role->system) {
+            unset($data['permissions']);
+        }
+        if ($request->user()->role === $role->code && ($role->scope !== $data['scope'] || array_key_exists('permissions', $data))) {
+            throw ValidationException::withMessages(['permissions' => 'No puedes modificar los permisos de tu propio rol.']);
         }
         if (! $data['active'] && $request->user()->role === $role->code) {
             throw ValidationException::withMessages(['active' => 'No puedes desactivar el rol de tu propia cuenta.']);

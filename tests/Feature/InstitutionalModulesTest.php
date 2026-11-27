@@ -84,6 +84,31 @@ class InstitutionalModulesTest extends TestCase
         $this->postJson('/api/v1/management/academic-events', $data)->assertUnprocessable()->assertJsonValidationErrors('academic_year_id');
     }
 
+    public function test_calendar_events_publish_and_synchronize_communications_for_everyone(): void
+    {
+        $admin = User::where('role', 'admin')->firstOrFail();
+        $data = ['title' => 'Festival escolar', 'type' => 'Actividad escolar', 'starts_at' => '2026-11-10T08:00', 'ends_at' => '2026-11-10T12:00', 'description' => 'Invitamos a las familias.', 'status' => 'Programado'];
+        $id = $this->postJson('/api/v1/management/academic-events', $data)->assertCreated()->json('data.id');
+        $aviso = \App\Models\Communication::where('academic_event_id', $id)->firstOrFail();
+        $this->assertSame('all', $aviso->audience);
+        $this->assertNull($aviso->classroom_id);
+        foreach (['docente', 'padre'] as $rol) {
+            $persona = User::where('role', $rol)->firstOrFail();
+            $this->actingAs($persona)->getJson('/api/v1/communications?per_page=100')->assertOk()
+                ->assertJsonFragment(['academic_event_id' => $id, 'subject' => 'Festival escolar']);
+            $this->putJson('/api/v1/communications/'.$aviso->id.'/receipt', ['archived' => true])->assertOk();
+        }
+        $this->actingAs($admin)->putJson('/api/v1/management/academic-events/'.$id, [...$data, 'title' => 'Festival reprogramado', 'status' => 'Cancelado'])->assertOk();
+        $this->assertSame(1, \App\Models\Communication::where('academic_event_id', $id)->count());
+        $this->assertStringContainsString('Estado: Cancelado', $aviso->fresh()->body);
+        $this->assertStringContainsString('10/11/2026 08:00', $aviso->fresh()->body);
+        $this->assertDatabaseMissing('communication_user', ['communication_id' => $aviso->id, 'archived' => true]);
+        $this->assertDatabaseHas('communication_user', ['communication_id' => $aviso->id, 'read_at' => null]);
+        $this->deleteJson('/api/v1/communications/'.$aviso->id)->assertUnprocessable();
+        $this->deleteJson('/api/v1/management/academic-events/'.$id)->assertOk();
+        $this->assertDatabaseMissing('communications', ['id' => $aviso->id]);
+    }
+
     public function test_primary_competencies_are_available_for_evaluations_without_duplicates(): void
     {
         $english = Course::where('name', 'Inglés')->firstOrFail();

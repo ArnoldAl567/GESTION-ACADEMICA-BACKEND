@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Services\AcademicPermissions;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -21,7 +22,27 @@ class RoleRequest extends FormRequest
             'scope' => ['required', 'in:admin,docente,padre'],
             'icon' => ['required', 'string', 'max:60', 'regex:/^[a-z0-9_]+$/'],
             'active' => ['required', 'boolean'],
+            'permissions' => ['sometimes', 'nullable', 'array'],
+            'permissions.*' => ['array'],
+            'permissions.*.*' => ['string'],
         ];
+    }
+
+    public function after(): array
+    {
+        return [function ($validator) {
+            $permissions = $this->input('permissions');
+            if (! is_array($permissions) || ! is_string($this->input('scope'))) {
+                return;
+            }
+            $allowed = app(AcademicPermissions::class)->matrix($this->input('scope'));
+            foreach ($permissions as $module => $actions) {
+                if (! is_array($actions) || ! isset($allowed[$module]) || collect($actions)->contains(fn ($action) => ! in_array($action, $allowed[$module], true))) {
+                    $validator->errors()->add('permissions', 'Selecciona permisos que correspondan al alcance del rol.');
+                    break;
+                }
+            }
+        }];
     }
 
     public function messages(): array
