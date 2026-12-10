@@ -181,7 +181,7 @@ class AcademicController extends Controller
                     }
                     $this->access->schedule($request->user(), (int) $data['classroom_id']);
                     $room = Classroom::lockForUpdate()->findOrFail($data['classroom_id']);
-                    $course = Course::findOrFail($data['course_id']);
+                    $course = Course::sharedLock()->findOrFail($data['course_id']);
                     $assignment = TeacherAssignment::where('classroom_id', $room->id)->where('status', 'Activo')->first();
                     $this->reglas->verificar($assignment !== null, 'classroom_id', 'Asigna una docente titular a esta aula antes de crear el horario.');
                     $teacher = Teacher::whereKey($assignment->teacher_id)->lockForUpdate()->firstOrFail();
@@ -194,6 +194,16 @@ class AcademicController extends Controller
                         ->where(fn (Builder $q) => $q->where('classroom_id', $room->id)->orWhere('teacher_id', $teacher->id))
                         ->when($id, fn (Builder $q) => $q->where('id', '!=', $id))->exists();
                     $this->reglas->verificar(! $conflict, 'starts_at', 'El aula o docente ya tiene una clase en ese horario.');
+                    $conservaCursoYAula = $id && (int) $model->classroom_id === (int) $room->id
+                        && (int) $model->course_id === (int) $course->id;
+                    if (! $conservaCursoYAula) {
+                        $bloques = Schedule::where('classroom_id', $room->id)->where('course_id', $course->id)->count();
+                        $this->reglas->verificar(
+                            $bloques < (int) $course->hours,
+                            'course_id',
+                            "El curso {$course->name} alcanzó el límite de {$course->hours} bloques semanales de 45 minutos en esta aula.",
+                        );
+                    }
                 }
                 if ($resource === 'communications') {
                     abort_if($id && $model->academic_event_id, 422, 'Este comunicado se actualiza desde Calendario y eventos.');

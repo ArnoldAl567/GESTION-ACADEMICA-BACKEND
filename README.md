@@ -12,8 +12,10 @@ Terminal del backend:
 
 ```powershell
 cd GESTION_ACADEMICA_BACKEND
-php artisan serve --host=127.0.0.1 --port=8000
+php artisan serve --host=127.0.0.1 --port=8000 --no-reload
 ```
+
+En Windows, este arranque conserva las variables que Laravel carga desde `.env`. Si editas ese archivo, reinicia el servidor.
 
 Otra terminal, para Angular:
 

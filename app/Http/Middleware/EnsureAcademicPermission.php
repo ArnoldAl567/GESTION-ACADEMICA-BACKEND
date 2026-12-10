@@ -29,7 +29,7 @@ class EnsureAcademicPermission
 
         [$module, $action] = match ($resource) {
             'primary-levels' => ['grades', $request->isMethod('put') ? 'update' : 'view'],
-            'academic-drive' => ['drive', $this->restAction($request)],
+            'academic-drive', 'academic-drive-folders' => ['drive', $this->restAction($request)],
             'student-document-files' => ['students', $request->isMethod('post') ? 'update' : 'view'],
             'family-portal' => ['family', 'view'],
             'academic-assistant' => ['assistant', 'view'],

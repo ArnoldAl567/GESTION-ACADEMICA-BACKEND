@@ -7,7 +7,7 @@ use App\Http\Solicitudes\Academico\DocumentoEstudianteSolicitud;
 use App\Models\StudentDocument;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
+use App\Servicios\Academico\AlmacenArchivosServicio;
 
 class DocumentosEstudiantesController extends ControladorCrudInstitucional
 {
@@ -35,7 +35,7 @@ class DocumentosEstudiantesController extends ControladorCrudInstitucional
         $path = StudentDocument::findOrFail($id)->attachment?->path;
         $response = parent::destroy($request, $id);
         if ($path) {
-            Storage::disk('local')->delete($path);
+            app(AlmacenArchivosServicio::class)->delete($path);
         }
 
         return $response;

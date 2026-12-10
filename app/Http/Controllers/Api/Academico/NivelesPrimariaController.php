@@ -26,7 +26,7 @@ class NivelesPrimariaController extends Controller {
             DB::transaction(function() use($d,$students,$competencies,$period,$room,$r) {
                 foreach($d['records']??[] as $row) {
                     $c=$competencies->firstWhere('id',$row['competency_id']);
-                    abort_unless($c && $students->contains('id',$row['enrollment_id']),422,'Alumna o competencia fuera del aula.');
+                    abort_unless($c && $students->contains('id',$row['enrollment_id']),422,'Estudiante o competencia fuera del aula.');
                     $this->access->grade($r->user(),$c->course_id,$room->id,$period->id);
                     $key=['enrollment_id'=>$row['enrollment_id'],'competency_id'=>$c->id,'academic_period_id'=>$period->id];
                     if(empty($row['level'])) { DB::table('competency_levels')->where($key)->delete(); continue; }

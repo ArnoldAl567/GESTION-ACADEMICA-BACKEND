@@ -88,7 +88,7 @@ class AcademicReports
             ->map(fn ($nivel) => [$nivel->student, $nivel->grade, $nivel->section, $nivel->course, $nivel->period_number, '', $nivel->competency, $nivel->level]);
 
         return [
-            'columns' => ['Alumna', 'Grado', 'Sección', 'Curso', 'Periodo', 'Nota numérica', 'Competencia', 'Nivel de logro'],
+            'columns' => ['Estudiante', 'Grado', 'Sección', 'Curso', 'Periodo', 'Nota numérica', 'Competencia', 'Nivel de logro'],
             'rows' => $niveles->concat($rows)->values()->all(),
         ];
     }
@@ -112,7 +112,7 @@ class AcademicReports
                 ])->all()
             : [];
 
-        return ['columns' => ['Alumna', 'Grado', 'Sección', 'Fecha', 'Estado'], 'rows' => $rows];
+        return ['columns' => ['Estudiante', 'Grado', 'Sección', 'Fecha', 'Estado'], 'rows' => $rows];
     }
 
     private function students(User $user, Builder $enrollments, int $year, int $grade, int $classroomId): array
@@ -123,7 +123,7 @@ class AcademicReports
             ->orderBy('name')->get();
 
         return [
-            'columns' => ['Alumna', 'DNI', 'Apoderado', 'Teléfono', 'Estado', 'Matrícula'],
+            'columns' => ['Estudiante', 'DNI', 'Apoderado', 'Teléfono', 'Estado', 'Matrícula'],
             'rows' => $students->map(function ($student) use ($classroomId, $grade) {
                 $enrollment = $student->enrollments->first(fn ($item) => (! $classroomId || $item->classroom_id === $classroomId)
                     && (! $grade || (int) $item->classroom->grade === $grade));
@@ -136,7 +136,7 @@ class AcademicReports
     private function enrollment(Builder $enrollments): array
     {
         return [
-            'columns' => ['Matrícula', 'Alumna', 'Año', 'Grado', 'Sección', 'Fecha', 'Estado'],
+            'columns' => ['Matrícula', 'Estudiante', 'Año', 'Grado', 'Sección', 'Fecha', 'Estado'],
             'rows' => $enrollments->with(['student', 'classroom'])->orderBy('id')->get()
                 ->map(fn ($item) => [$item->id, $item->student->name, $item->year, $item->classroom->grade, $item->classroom->section, $item->enrolled_at, $item->status])->all(),
         ];

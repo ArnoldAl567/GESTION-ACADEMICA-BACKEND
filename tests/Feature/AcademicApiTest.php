@@ -388,6 +388,32 @@ class AcademicApiTest extends TestCase
         $this->assertDatabaseHas('schedules', ['id' => $id, 'starts_at' => '10:00:00', 'ends_at' => '10:45:00']);
     }
 
+    public function test_schedule_enforces_each_course_weekly_limit_per_classroom(): void
+    {
+        $this->actingAs($this->admin());
+        $course = Course::firstOrFail();
+        $course->update(['hours' => 1]);
+        [$firstRoom, $secondRoom] = $course->classrooms()->orderBy('id')->take(2)->get()->all();
+        $otherCourse = $firstRoom->courses()->whereKeyNot($course->id)->firstOrFail();
+        $slot = [
+            'classroom_id' => $firstRoom->id, 'course_id' => $course->id,
+            'day' => 1, 'starts_at' => '07:30', 'ends_at' => '08:15',
+        ];
+
+        $block = $this->postJson('/api/v1/schedules', $slot)->assertCreated()->json('data.id');
+        $this->postJson('/api/v1/schedules', [...$slot, 'day' => 2])
+            ->assertUnprocessable()->assertJsonValidationErrors('course_id');
+        $this->putJson('/api/v1/schedules/'.$block, [...$slot, 'day' => 2])->assertOk();
+        $otherBlock = $this->postJson('/api/v1/schedules', [...$slot, 'course_id' => $otherCourse->id])
+            ->assertCreated()->json('data.id');
+        $this->putJson('/api/v1/schedules/'.$otherBlock, $slot)
+            ->assertUnprocessable()->assertJsonValidationErrors('course_id');
+        $this->postJson('/api/v1/schedules', [...$slot, 'classroom_id' => $secondRoom->id])->assertCreated();
+
+        $this->deleteJson('/api/v1/schedules/'.$block)->assertOk();
+        $this->putJson('/api/v1/schedules/'.$otherBlock, $slot)->assertOk();
+    }
+
     public function test_communications_respect_audience_drafts_and_per_user_receipts(): void
     {
         $this->actingAs($this->admin());

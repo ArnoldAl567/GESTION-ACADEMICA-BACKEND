@@ -51,7 +51,7 @@ class AsistenciaController extends Controller
         DB::transaction(function () use ($datos, $request) {
             foreach ($datos['records'] as $registro) {
                 $matricula = Enrollment::lockForUpdate()->findOrFail($registro['enrollment_id']);
-                $this->reglas->verificar($matricula->status === 'Activo' && (int) $matricula->classroom_id === (int) $datos['classroom_id'], 'records', 'Todas las alumnas deben estar matriculadas en el aula seleccionada.');
+                $this->reglas->verificar($matricula->status === 'Activo' && (int) $matricula->classroom_id === (int) $datos['classroom_id'], 'records', 'Verifica que cada estudiante figure en la matrícula del aula seleccionada.');
                 $this->reglas->verificar((int) substr($datos['date'], 0, 4) === (int) $matricula->year && $datos['date'] >= $matricula->enrolled_at, 'date', 'La fecha debe pertenecer al año académico y ser posterior a la matrícula.');
                 Attendance::updateOrCreate(
                     ['enrollment_id' => $matricula->id, 'date' => $datos['date']],

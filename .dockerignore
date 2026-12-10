@@ -1,0 +1,14 @@
+.git
+.vercel
+.env*
+node_modules
+vendor
+tests
+output
+storage/app
+storage/logs
+storage/framework
+bootstrap/cache/*.php
+public/hot
+.codex
+.agents

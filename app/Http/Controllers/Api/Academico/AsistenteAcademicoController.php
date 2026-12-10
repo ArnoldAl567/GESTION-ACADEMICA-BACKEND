@@ -38,13 +38,16 @@ class AsistenteAcademicoController extends Controller
         if ($respuestaDatos !== null) {
             return response()->json(['answer' => $respuestaDatos, 'context' => $contexto]);
         }
+        if (config('asistente.proveedor') === 'vercel') {
+            return $this->conversarEnVercel($request, $mensajes, $contexto);
+        }
         try {
             $respuesta = Http::connectTimeout(3)->timeout(config('asistente.espera_segundos'))->withoutRedirecting()
                 ->post(rtrim(config('asistente.url'), '/').'/api/chat', [
                     'model' => config('asistente.modelo'),
                     'stream' => false,
                     'messages' => [
-                        ['role' => 'system', 'content' => 'Eres el asistente de una escuela primaria de alumnas. Responde a la última pregunta en español con claridad. Si te piden una actividad, incluye título, objetivo, materiales sencillos, tres pasos y duración, realizables dentro del aula. Para hechos del colegio usa solo este contexto y explica qué datos faltan. El total de matrículas no equivale al total de registros diarios de asistencia. Reproduce las cifras del contexto exactamente. No inventes datos, no identifiques alumnas y no afirmes haber ejecutado cambios. Contexto: '.json_encode($contexto, JSON_UNESCAPED_UNICODE)],
+                        ['role' => 'system', 'content' => 'Eres el asistente de una escuela primaria. Usa «estudiante» o «estudiantes» al referirte al alumnado. Responde a la última pregunta en español con claridad. Si te piden una actividad, incluye título, objetivo, materiales sencillos, tres pasos y duración, realizables dentro del aula. Para hechos del colegio usa solo este contexto y explica qué datos faltan. El total de matrículas no equivale al total de registros diarios de asistencia. Reproduce las cifras del contexto exactamente. No inventes datos, no identifiques estudiantes y no afirmes haber ejecutado cambios. Contexto: '.json_encode($contexto, JSON_UNESCAPED_UNICODE)],
                         ...$mensajes,
                     ],
                     'options' => [
@@ -65,6 +68,34 @@ class AsistenteAcademicoController extends Controller
         return response()->json(['answer' => $texto, 'context' => $contexto]);
     }
 
+    private function conversarEnVercel(Request $request, array $mensajes, array $contexto): JsonResponse
+    {
+        $token = config('asistente.token_gateway') ?: $request->header('x-vercel-oidc-token');
+        if (! $token || ! config('asistente.modelo_gateway')) {
+            return response()->json(['message' => 'El asistente en línea aún no está configurado.'], 424);
+        }
+        try {
+            $respuesta = Http::withToken($token)->connectTimeout(5)->timeout(35)
+                ->withoutRedirecting()->post('https://ai-gateway.vercel.sh/v1/chat/completions', [
+                    'model' => config('asistente.modelo_gateway'),
+                    'reasoning_effort' => 'none',
+                    'max_tokens' => 480,
+                    'messages' => [
+                        ['role' => 'system', 'content' => 'Responde en español y ofrece orientación pedagógica para primaria. Usa «estudiante» o «estudiantes» al referirte al alumnado. Usa solo los datos agregados proporcionados para hablar del colegio. No infieras identidades ni inventes cifras. Contexto: '.json_encode($contexto, JSON_UNESCAPED_UNICODE)],
+                        ...$mensajes,
+                    ],
+                ]);
+        } catch (ConnectionException) {
+            return response()->json(['message' => 'No se pudo conectar con el asistente en línea.'], 424);
+        }
+        $texto = $respuesta->json('choices.0.message.content');
+        if (! $respuesta->successful() || ! is_string($texto) || trim($texto) === '') {
+            return response()->json(['message' => 'El asistente en línea no pudo responder. Puedes seguir consultando los resúmenes de asistencia y matrículas.'], 424);
+        }
+
+        return response()->json(['answer' => $texto, 'context' => $contexto]);
+    }
+
     private function resumenAsistencia(array $contexto): string
     {
         if (empty($contexto['periodo'])) {
@@ -79,7 +110,7 @@ class AsistenteAcademicoController extends Controller
         }
 
         return sprintf(
-            '%s · %s. Se registraron %d asistencias diarias: %d presentes, %d tardanzas, %d faltas y %d ausencias justificadas. Cada registro corresponde a una alumna y una fecha.',
+            '%s · %s. Se registraron %d asistencias diarias: %d presentes, %d tardanzas, %d faltas y %d ausencias justificadas. Cada registro corresponde a un estudiante y una fecha.',
             $contexto['periodo'],
             $contexto['año'],
             $registros->sum(),

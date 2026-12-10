@@ -32,12 +32,14 @@ Route::prefix('api/v1')->name('api.')->group(function () {
     Route::get('branding/logo', [LogoInstitucionalController::class, 'mostrar'])->name('branding.logo');
     Route::get('csrf', [AuthController::class, 'csrf'])->name('csrf');
     Route::post('default-admin', [AuthController::class, 'defaultAdmin'])->middleware('throttle:20,1')->name('default-admin');
-    Route::post('login', [AuthController::class, 'login'])->middleware('throttle:5,1')->name('login');
+    Route::post('login', [AuthController::class, 'login'])->middleware('throttle:academic-login')->name('login');
     Route::middleware(['auth', EnsureActiveUser::class, EnsureAcademicPermission::class, 'throttle:120,1'])->group(function () {
         Route::post('settings/logo', [LogoInstitucionalController::class, 'guardar'])->name('settings.logo');
         Route::get('family-portal', [PortalFamiliaController::class, 'mostrar'])->name('family-portal');
-        Route::post('academic-assistant', [AsistenteAcademicoController::class, 'conversar'])->middleware('throttle:12,1')->name('academic-assistant');
+        Route::post('academic-assistant', [AsistenteAcademicoController::class, 'conversar'])->middleware('throttle:academic-assistant')->name('academic-assistant');
         Route::apiResource('academic-drive', ArchivosAcademicosController::class)->except('show')->parameters(['academic-drive' => 'id']);
+        Route::post('academic-drive-folders', [ArchivosAcademicosController::class, 'crearCarpeta']);
+        Route::delete('academic-drive-folders/{id}', [ArchivosAcademicosController::class, 'eliminarCarpeta'])->whereNumber('id');
         Route::get('academic-drive/{id}/file', [ArchivosAcademicosController::class, 'archivoDrive'])->whereNumber('id');
         Route::get('student-document-files/{id}', [ArchivosAcademicosController::class, 'archivoFicha'])->whereNumber('id');
         Route::post('student-document-files/{id}', [ArchivosAcademicosController::class, 'adjuntarFicha'])->whereNumber('id');

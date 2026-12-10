@@ -13,7 +13,7 @@ use App\Servicios\Academico\SeguimientoAcademicoServicio as ServicioSeguimiento;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
+use App\Servicios\Academico\AlmacenArchivosServicio;
 use Symfony\Component\HttpFoundation\Response;
 
 class SeguimientoAcademicoController extends ControladorCrudInstitucional
@@ -93,9 +93,9 @@ class SeguimientoAcademicoController extends ControladorCrudInstitucional
         return Pdf::loadView('pdf.libreta-oficial', [
             'libreta' => $record,
             'institucion' => $settings,
-            'logo' => ! empty($settings->logo_path) ? Storage::disk('local')->path($settings->logo_path) : public_path('escudo-ie-80404.png'),
+            'logo' => ! empty($settings->logo_path) ? app(AlmacenArchivosServicio::class)->path($settings->logo_path) : public_path('escudo-ie-80404.png'),
             'periodos' => $periodos, 'competencias' => $competencias, 'niveles' => $niveles,
-        ])->setPaper('a4')->download($filename);
+        ])->setOption(['chroot' => [base_path(), storage_path('framework/cache/academic-blobs')]])->setPaper('a4')->download($filename);
     }
 
     public function destroy(Request $request, int $id): JsonResponse

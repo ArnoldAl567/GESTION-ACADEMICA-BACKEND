@@ -23,6 +23,9 @@ class AuthController extends Controller
             'password' => ['required', 'string', 'max:255'],
             'remember' => ['sometimes', 'boolean'],
         ]);
+        if (app()->isProduction() && in_array($data['password'], ['Admin2026!', 'Docente2026!', 'Familia2026!'], true)) {
+            throw ValidationException::withMessages(['email' => 'Las contraseñas de demostración no están habilitadas en línea. Comunícate con la administración para actualizar tu acceso.']);
+        }
         if (! Auth::attempt(['email' => $data['email'], 'password' => $data['password'], 'active' => true], $data['remember'] ?? false)) {
             throw ValidationException::withMessages(['email' => 'El correo o la contraseña no son correctos.']);
         }

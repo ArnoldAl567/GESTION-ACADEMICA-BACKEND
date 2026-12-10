@@ -4,7 +4,7 @@ use App\Models\User;
 
 return [
 
-    'default_admin_access' => env('AUTH_DEFAULT_ADMIN', false),
+    'default_admin_access' => env('APP_ENV') !== 'production' && env('AUTH_DEFAULT_ADMIN', false),
     'default_admin_email' => env('AUTH_DEFAULT_ADMIN_EMAIL', 'admin@colegio.edu.pe'),
 
     /*
